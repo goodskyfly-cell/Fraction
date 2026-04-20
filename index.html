@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>分數運算綜合練習器 - 2026 版</title>
+    <style>
+        :root {
+            --primary: #3498db;
+            --success: #27ae60;
+            --warning: #f39c12;
+            --danger: #e74c3c;
+            --bg: #f4f7f6;
+        }
+
+        body { font-family: "Microsoft JhengHei", Arial, sans-serif; background-color: var(--bg); padding: 20px; color: #333; }
+        .no-print { max-width: 900px; margin: 0 auto 20px auto; text-align: center; }
+        
+        /* 選項按鈕樣式 */
+        .mode-selector { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
+        .mode-btn { padding: 12px 20px; font-size: 1.1em; cursor: pointer; border: 2px solid var(--primary); background: white; color: var(--primary); border-radius: 30px; transition: 0.3s; }
+        .mode-btn.active { background: var(--primary); color: white; }
+
+        /* A4 容器 */
+        .a4-container {
+            width: 210mm; margin: 0 auto; background: white; padding: 15mm;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1); border-radius: 10px; min-height: 297mm;
+        }
+
+        h1 { text-align: center; color: #2c3e50; margin-bottom: 5px; }
+        .header-line { border-bottom: 2px solid #333; margin-bottom: 15px; }
+        .info-bar { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 1.1em; }
+
+        /* 題目排版 */
+        .question-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 48mm; column-gap: 40px; }
+        .question-item { border-top: 1px dashed #ccc; padding-top: 15px; display: flex; flex-direction: column; break-inside: avoid; }
+        
+        .math-expr { font-size: 20px; display: flex; align-items: center; flex-wrap: wrap; }
+        .fraction { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; margin: 0 5px; }
+        .num { border-bottom: 2px solid black; padding: 0 5px; line-height: 1; }
+        .den { padding: 0 5px; line-height: 1.2; }
+        .whole-num { font-size: 1.2em; margin-right: 2px; font-weight: bold; }
+
+        /* 輸入區 */
+        .input-area { margin-top: 10px; display: flex; align-items: center; gap: 8px; }
+        input { width: 90px; padding: 5px; font-size: 0.9em; text-align: center; border: 1px solid #ddd; border-radius: 4px; }
+        .result-icon { font-size: 0.9em; font-weight: bold; }
+        .correct { color: var(--success); }
+        .wrong { color: var(--danger); }
+
+        /* 功能按鈕 */
+        .control-panel { margin-top: 20px; }
+        .btn { padding: 10px 20px; border: none; border-radius: 5px; color: white; cursor: pointer; margin: 5px; font-size: 1em; }
+        .btn-gen { background: var(--primary); }
+        .btn-check { background: var(--success); }
+        .btn-ans { background: var(--warning); }
+        .btn-print { background: #34495e; }
+
+        /* 解析區 */
+        #answer-zone { margin-top: 30px; padding: 20px; background: #fff9f0; border: 1px solid #ffeaa7; border-radius: 10px; display: none; }
+        .answer-item { margin-bottom: 10px; font-size: 0.95em; border-bottom: 1px solid #eee; padding-bottom: 5px; }
+
+        @media print {
+            .no-print { display: none; }
+            body { padding: 0; background: white; }
+            .a4-container { width: 100%; box-shadow: none; border-radius: 0; padding: 10mm 15mm; }
+            input { border: none; border-bottom: 1px solid #000; }
+            #answer-zone { page-break-before: always; display: block !important; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="no-print">
+    <h1>分數運算練習器</h1>
+    <div class="mode-selector">
+        <button class="mode-btn active" onclick="switchMode('diff-den', this)">異分母加減</button>
+        <button class="mode-btn" onclick="switchMode('mixed-sub', this)">帶分數減假分數</button>
+        <button class="mode-btn" onclick="switchMode('random', this)">混合挑戰</button>
+    </div>
+    <div class="control-panel">
+        <button class="btn btn-gen" onclick="generate()">🔄 更新題目</button>
+        <button class="btn btn-check" onclick="checkAnswers()">✅ 檢查答案</button>
+        <button class="btn btn-ans" onclick="toggleAnswers()">💡 顯示解析</button>
+        <button class="btn btn-print" onclick="window.print()">🖨️ 列印考卷</button>
+    </div>
+</div>
+
+<div class="a4-container">
+    <h1 id="paper-title">異分母分數加減練習題</h1>
+    <div class="header-line"></div>
+    <div class="info-bar">
+        <span>五年級 ___ 班  姓名：__________</span>
+        <span>日期：2026 / ___ / ___</span>
+    </div>
+    
+    <div class="question-grid" id="main-list"></div>
+
+    <div id="answer-zone">
+        <h3>📖 詳細解析</h3>
+        <div id="answer-list"></div>
+    </div>
+</div>
+
+<script>
+    let currentMode = 'diff-den';
+    let questionsData = [];
+
+    function gcd(a, b) { return b === 0 ? a : gcd(b, a % b); }
+    function lcm(a, b) { return (a * b) / gcd(a, b); }
+
+    function toMixed(n, d) {
+        if (n === 0) return "0";
+        let common = gcd(Math.abs(n), d);
+        n /= common; d /= common;
+        if (d === 1) return n.toString();
+        if (Math.abs(n) < d) return `${n}/${d}`;
+        let w = Math.floor(n / d);
+        let rem = n % d;
+        return rem === 0 ? `${w}` : `${w} ${rem}/${d}`;
+    }
+
+    function switchMode(mode, btn) {
+        currentMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const titles = { 'diff-den': '異分母分數加減練習題', 'mixed-sub': '帶分數減假分數專題練習', 'random': '分數運算綜合挑戰' };
+        document.getElementById('paper-title').innerText = titles[mode];
+        generate();
+    }
+
+    function generate() {
+        const list = document.getElementById('main-list');
+        const ansList = document.getElementById('answer-list');
+        list.innerHTML = '';
+        ansList.innerHTML = '';
+        questionsData = [];
+        
+        for (let i = 1; i <= 10; i++) {
+            let type = currentMode;
+            if (currentMode === 'random') type = Math.random() > 0.5 ? 'diff-den' : 'mixed-sub';
+
+            let qObj = (type === 'diff-den') ? createDiffDenQuest(i) : createMixedSubQuest(i);
+            questionsData.push(qObj);
+            list.appendChild(qObj.element);
+            
+            const ansItem = document.createElement('div');
+            ansItem.className = 'answer-item';
+            ansItem.innerHTML = `<strong>(${i})</strong> ${qObj.step}`;
+            ansList.appendChild(ansItem);
+        }
+    }
+
+    function createDiffDenQuest(index) {
+        let d1 = Math.floor(Math.random() * 11) + 2;
+        let d2 = Math.floor(Math.random() * 11) + 2;
+        while (d1 === d2) d2 = Math.floor(Math.random() * 11) + 2;
+        let n1 = Math.floor(Math.random() * (d1 - 1)) + 1;
+        let n2 = Math.floor(Math.random() * (d2 - 1)) + 1;
+        const isPlus = Math.random() > 0.5;
+        if (!isPlus && (n1/d1 < n2/d2)) [n1, d1, n2, d2] = [n2, d2, n1, d1];
+
+        const L = lcm(d1, d2);
+        const targetVal = isPlus ? (n1 * (L/d1) + n2 * (L/d2)) / L : (n1 * (L/d1) - n2 * (L/d2)) / L;
+
+        const div = document.createElement('div');
+        div.className = 'question-item';
+        div.innerHTML = `
+            <div class="math-expr">
+                (${index}) &nbsp; <div class="fraction"><span class="num">${n1}</span><span class="den">${d1}</span></div>
+                &nbsp; ${isPlus?'+':'-'} &nbsp;
+                <div class="fraction"><span class="num">${n2}</span><span class="den">${d2}</span></div> &nbsp; =
+            </div>
+            <div class="input-area no-print">
+                <input type="text" id="ans-${index}" placeholder="例: 1 1/2">
+                <span id="res-${index}" class="result-icon"></span>
+            </div>
+        `;
+        return { 
+            val: targetVal, 
+            element: div, 
+            step: `通分為 ${L}：<div class="fraction"><span class="num">${n1*(L/d1)}</span><span class="den">${L}</span></div> ${isPlus?'+':'-'} <div class="fraction"><span class="num">${n2*(L/d2)}</span><span class="den">${L}</span></div> = ${toMixed(Math.round(targetVal*L), L)}`
+        };
+    }
+
+    function createMixedSubQuest(index) {
+        const d = Math.floor(Math.random() * 9) + 2; 
+        let w = Math.floor(Math.random() * 3) + 2;   
+        let n1 = Math.floor(Math.random() * (d - 1)) + 1;
+        let n2 = n1 + Math.floor(Math.random() * (w * d - n1 - 1)) + 1;
+        const targetVal = (w * d + n1 - n2) / d;
+
+        const div = document.createElement('div');
+        div.className = 'question-item';
+        div.innerHTML = `
+            <div class="math-expr">
+                (${index}) &nbsp; <span class="whole-num">${w}</span>
+                <div class="fraction"><span class="num">${n1}</span><span class="den">${d}</span></div>
+                &nbsp; － &nbsp;
+                <div class="fraction"><span class="num">${n2}</span><span class="den">${d}</span></div> &nbsp; =
+            </div>
+            <div class="input-area no-print">
+                <input type="text" id="ans-${index}" placeholder="例: 3/4">
+                <span id="res-${index}" class="result-icon"></span>
+            </div>
+        `;
+        return { 
+            val: targetVal, 
+            element: div, 
+            step: `借位：<span class="whole-num">${w-1}</span><div class="fraction"><span class="num">${n1+d}</span><span class="den">${d}</span></div> － <div class="fraction"><span class="num">${n2}</span><span class="den">${d}</span></div> = ${toMixed(Math.round(targetVal*d), d)}`
+        };
+    }
+
+    function checkAnswers() {
+        questionsData.forEach((q, i) => {
+            const input = document.getElementById(`ans-${i+1}`).value.trim();
+            const res = document.getElementById(`res-${i+1}`);
+            if (!input) return;
+            let userVal;
+            try {
+                if (input.includes(' ')) {
+                    const [w, frac] = input.split(' ');
+                    const [n, d] = frac.split('/');
+                    userVal = parseFloat(w) + (parseFloat(n)/parseFloat(d));
+                } else if (input.includes('/')) {
+                    const [n, d] = input.split('/');
+                    userVal = parseFloat(n)/parseFloat(d);
+                } else { userVal = parseFloat(input); }
+
+                if (Math.abs(userVal - q.val) < 0.01) {
+                    res.innerHTML = "⭕"; res.className = "result-icon correct";
+                } else {
+                    res.innerHTML = "❌"; res.className = "result-icon wrong";
+                }
+            } catch(e) { res.innerHTML = "❓"; }
+        });
+    }
+
+    function toggleAnswers() {
+        const zone = document.getElementById('answer-zone');
+        zone.style.display = (zone.style.display === 'block') ? 'none' : 'block';
+    }
+
+    window.onload = generate;
+</script>
+</body>
+</html>
